@@ -63,7 +63,7 @@ class ExamenRepository(
             } else {
                 null
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
     }
@@ -106,8 +106,6 @@ class ExamenRepository(
 
     suspend fun sincronizarPendientesConInsForge(): Result<Int> {
         val pendientes = dbHelper.obtenerTodosLosExamenes().filter { !it.sincronizado }
-        if (pendientes.isEmpty()) return Result.success(0)
-
         var sincronizadosCount = 0
         val apiKey = RetrofitClient.INSFORGE_ANON_KEY
         val bearer = "Bearer $apiKey"
@@ -135,8 +133,84 @@ class ExamenRepository(
                     return Result.failure(Exception("HTTP ${response.code()}: $errorDetalle"))
                 }
             }
+            descargarExamenesDesdeInsForge()
             refrescarLista()
             Result.success(sincronizadosCount)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun descargarExamenesDesdeInsForge(): Result<Int> {
+        val apiKey = RetrofitClient.INSFORGE_ANON_KEY
+        val bearer = "Bearer $apiKey"
+
+        return try {
+            val response = insForgeService.obtenerExamenesRemotos(
+                apiKey = apiKey,
+                bearerToken = bearer
+            )
+            if (response.isSuccessful) {
+                val remotos = response.body().orEmpty()
+                val locales = dbHelper.obtenerTodosLosExamenes()
+                var nuevosImportados = 0
+
+                for (dto in remotos) {
+                    val yaExiste = locales.any {
+                        it.rut == dto.rut &&
+                                it.tipoExamen == dto.tipoExamen &&
+                                it.fecha == dto.fecha
+                    }
+                    if (!yaExiste) {
+                        val nuevoLocal = ExamenEntity(
+                            pacienteNombre = dto.pacienteNombre,
+                            rut = dto.rut,
+                            tipoExamen = dto.tipoExamen,
+                            fecha = dto.fecha,
+                            observaciones = dto.observaciones,
+                            documentoUri = dto.documentoUri,
+                            sincronizado = true
+                        )
+                        dbHelper.insertarExamen(nuevoLocal)
+                        nuevosImportados++
+                    }
+                }
+                refrescarLista()
+                Result.success(nuevosImportados)
+            } else {
+                Result.failure(Exception("HTTP ${response.code()} al descargar exámenes"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun validarYActualizarExamenRemoto(
+        examen: ExamenEntity,
+        diagnosticoMedico: String = "VALIDADO POR MÉDICO"
+    ): Result<Unit> {
+        dbHelper.validarExamen(examen.id)
+        refrescarLista()
+
+        val apiKey = RetrofitClient.INSFORGE_ANON_KEY
+        val bearer = "Bearer $apiKey"
+        val observacionActualizada = "$diagnosticoMedico | ${examen.observaciones}"
+
+        return try {
+            val response = insForgeService.actualizarExamenRemoto(
+                apiKey = apiKey,
+                bearerToken = bearer,
+                filtroRut = "eq.${examen.rut}",
+                filtroFecha = "eq.${examen.fecha}",
+                campos = mapOf("observaciones" to observacionActualizada)
+            )
+            if (response.isSuccessful) {
+                dbHelper.marcarComoSincronizado(examen.id)
+                refrescarLista()
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception("HTTP ${response.code()} al actualizar en InsForge"))
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -162,7 +236,7 @@ class ExamenRepository(
             } else {
                 emptyList()
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
@@ -180,7 +254,7 @@ class ExamenRepository(
             } else {
                 "HAPI FHIR respondió HTTP ${responseReportes.code()}"
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             "Sin conexión a HAPI FHIR (Modo Offline activo)"
         }
     }

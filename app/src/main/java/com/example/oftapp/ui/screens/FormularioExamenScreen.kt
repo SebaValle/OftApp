@@ -13,12 +13,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.oftapp.ui.components.OftAppScaffold
 import com.example.oftapp.ui.viewmodel.ExamenViewModel
 import java.util.Calendar
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,9 +34,9 @@ fun FormularioExamenScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
-    val azulHeader = Color(0xFF0066B2)
+    val esAltoContraste = uiState.altoContraste
+    val azulHeader = if (esAltoContraste) Color(0xFFFFD600) else Color(0xFF0066B2)
 
-    // Selector seguro de PDF e Imágenes (Sin permisos de cámara ni crashes)
     val selectorDocumentoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -44,18 +47,16 @@ fun FormularioExamenScreen(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             } catch (_: Exception) {
-                // Algunos proveedores de archivos temporales no requieren persistencia
             }
             viewModel.onDocumentoSeleccionado(uri.toString())
         }
     }
 
-    // Calendario conectado directamente a uiState.fecha
     val calendar = Calendar.getInstance()
     val datePickerDialog = DatePickerDialog(
         context,
         { _, year, month, dayOfMonth ->
-            val fechaFormateada = String.format("%02d/%02d/%04d", dayOfMonth, month + 1, year)
+            val fechaFormateada = String.format(Locale.getDefault(), "%02d/%02d/%04d", dayOfMonth, month + 1, year)
             viewModel.onFechaChange(fechaFormateada)
         },
         calendar.get(Calendar.YEAR),
@@ -64,12 +65,17 @@ fun FormularioExamenScreen(
     )
 
     val tiposExamen = listOf(
-        "Campimetría / OD",
-        "Campimetría / OI",
-        "TonoOcular / OD",
-        "TonoOcular / OI",
-        "Fondo de Ojo",
-        "Agudeza Visual / OD"
+        "Agudeza Visual - Ojo Derecho (OD)",
+        "Agudeza Visual - Ojo Izquierdo (OI)",
+        "Agudeza Visual - Ambos Ojos (AO)",
+        "Campimetría Computarizada - Ojo Derecho (OD)",
+        "Campimetría Computarizada - Ojo Izquierdo (OI)",
+        "Tonometría (Presión Intraocular) - Ojo Derecho (OD)",
+        "Tonometría (Presión Intraocular) - Ojo Izquierdo (OI)",
+        "Fondo de Ojo (Retinografía) - Ojo Derecho (OD)",
+        "Fondo de Ojo (Retinografía) - Ojo Izquierdo (OI)",
+        "OCT Macular - Ojo Derecho (OD)",
+        "OCT Macular - Ojo Izquierdo (OI)"
     )
     var menuTipoExpandido by remember { mutableStateOf(false) }
 
@@ -103,7 +109,9 @@ fun FormularioExamenScreen(
                 label = { Text("Nombre Completo del Paciente *") },
                 isError = uiState.errorNombre != null,
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = "Campo obligatorio: Nombre completo del paciente" }
             )
             if (uiState.errorNombre != null) {
                 Text(
@@ -116,10 +124,20 @@ fun FormularioExamenScreen(
             OutlinedTextField(
                 value = uiState.rut,
                 onValueChange = { viewModel.onRutChange(it) },
-                label = { Text("RUT del Paciente (ej: 11.111.111-1)") },
+                label = { Text("RUT del Paciente * (ej: 12.345.678-9)") },
+                isError = uiState.errorRut != null,
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = "Campo obligatorio: RUT del paciente" }
             )
+            if (uiState.errorRut != null) {
+                Text(
+                    text = uiState.errorRut!!,
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 12.sp
+                )
+            }
 
             ExposedDropdownMenuBox(
                 expanded = menuTipoExpandido,
@@ -129,11 +147,14 @@ fun FormularioExamenScreen(
                     value = uiState.tipoExamen,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Tipo de Examen / Ojo") },
+                    label = { Text("Tipo de Examen y Lateralidad (OD/OI/AO) *") },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuTipoExpandido) },
                     modifier = Modifier
-                        .menuAnchor()
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
                         .fillMaxWidth()
+                        .semantics {
+                            contentDescription = "Selector de tipo de examen oftalmológico. Seleccionado: ${uiState.tipoExamen}"
+                        }
                 )
                 ExposedDropdownMenu(
                     expanded = menuTipoExpandido,
@@ -151,12 +172,12 @@ fun FormularioExamenScreen(
                 }
             }
 
-            // Botón de Calendario
             OutlinedButton(
                 onClick = { datePickerDialog.show() },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
+                    .height(52.dp)
+                    .semantics { contentDescription = "Seleccionar fecha del examen. Fecha actual: ${uiState.fecha}" },
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text("📅 Fecha Agendada: ${uiState.fecha}")
@@ -165,26 +186,26 @@ fun FormularioExamenScreen(
             OutlinedTextField(
                 value = uiState.observaciones,
                 onValueChange = { viewModel.onObservacionesChange(it) },
-                label = { Text("Observaciones Técnicas (Opcional)") },
+                label = { Text("Observaciones Técnicas / Resultados (Opcional)") },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(100.dp)
+                    .semantics { contentDescription = "Campo opcional de observaciones técnicas o hallazgos" }
             )
 
-            // Botón para adjuntar PDF o Imagen Clínica
             OutlinedButton(
                 onClick = {
                     selectorDocumentoLauncher.launch(arrayOf("application/pdf", "image/*"))
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
+                    .height(52.dp)
+                    .semantics { contentDescription = "Adjuntar archivo PDF o imagen clínica del examen" },
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text("📄 Adjuntar Examen (PDF o Imagen)")
             }
 
-            // Confirmación visual del archivo adjunto
             if (uiState.documentoUri != null) {
                 Surface(
                     color = Color(0xFFE8F5E9),
@@ -218,9 +239,13 @@ fun FormularioExamenScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp),
+                    .height(54.dp)
+                    .semantics { contentDescription = "Guardar examen oftalmológico en el historial clínico" },
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = azulHeader)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = azulHeader,
+                    contentColor = if (esAltoContraste) Color.Black else Color.White
+                )
             ) {
                 Text("💾 Guardar Examen", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
@@ -229,7 +254,7 @@ fun FormularioExamenScreen(
                 onClick = onNavegarInicio,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Cancelar y Volver", color = Color.Gray)
+                Text("Cancelar y Volver", color = if (esAltoContraste) Color.White else Color.Gray)
             }
         }
     }

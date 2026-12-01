@@ -1,6 +1,17 @@
+# Archivos de compilación e instaladores
+*.apk
+*.aab
+*.ap_
+*.dex
+build/
+/captures
+.externalNativeBuild
+.cxx
+
+# Configuración local de Android Studio y Gradle
 *.iml
-.gradle
-/local.properties
+.gradle/
+local.properties
 /.idea/caches
 /.idea/libraries
 /.idea/modules.xml
@@ -8,8 +19,15 @@
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
 .DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
-local.properties
+
+# Claves de firma y credenciales
+*.jks
+*.keystore
+.env
+
+# Bases de datos locales en ejecución (no bloquea tus scripts .sql)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3

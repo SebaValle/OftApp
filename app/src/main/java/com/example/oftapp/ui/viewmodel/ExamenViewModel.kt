@@ -80,6 +80,8 @@ class ExamenViewModel(
                         errorLogin = null
                     )
                 }
+                // Descarga automática (GET) al iniciar sesión para ver exámenes subidos desde otros dispositivos
+                repository.descargarExamenesDesdeInsForge()
             } else {
                 _uiState.update {
                     it.copy(errorLogin = "Usuario o contraseña incorrectos (verifica tu conexión)")
@@ -192,10 +194,14 @@ class ExamenViewModel(
             _uiState.update { it.copy(errorNombre = "El nombre del paciente es obligatorio") }
             return
         }
+        if (estadoActual.rut.isBlank()) {
+            _uiState.update { it.copy(errorRut = "El RUT del paciente es obligatorio (ej. 12.345.678-9)") }
+            return
+        }
 
         val nuevoExamen = ExamenEntity(
-            pacienteNombre = estadoActual.pacienteNombre,
-            rut = estadoActual.rut.ifBlank { "Sin RUT" },
+            pacienteNombre = estadoActual.pacienteNombre.trim(),
+            rut = estadoActual.rut.trim(),
             tipoExamen = estadoActual.tipoExamen,
             fecha = estadoActual.fecha,
             observaciones = estadoActual.observaciones.ifBlank { "PENDIENTE DE VALIDACIÓN" },
@@ -210,27 +216,45 @@ class ExamenViewModel(
                 pacienteNombre = "",
                 rut = "",
                 observaciones = "",
-                documentoUri = null
+                documentoUri = null,
+                errorNombre = null,
+                errorRut = null
             )
         }
         onExito()
     }
 
-    fun validarExamen(idExamen: Int) {
-        repository.validarExamen(idExamen)
+    fun validarExamen(idExamen: Int, diagnosticoMedico: String = "VALIDADO POR MÉDICO") {
+        val examenObjetivo = _uiState.value.listaExamenes.find { it.id == idExamen }
+        if (examenObjetivo == null) {
+            repository.validarExamen(idExamen)
+            return
+        }
+
+        viewModelScope.launch {
+            val resultadoPatch = repository.validarYActualizarExamenRemoto(
+                examen = examenObjetivo,
+                diagnosticoMedico = diagnosticoMedico
+            )
+            resultadoPatch.onSuccess {
+                _mensajeSync.value = "✅ Examen validado y actualizado en la nube (PATCH)."
+            }.onFailure { error ->
+                _mensajeSync.value = "⚠️ Validado localmente, pendiente de sincronizar (${error.localizedMessage ?: "sin red"})."
+            }
+        }
     }
 
     fun sincronizarConNube() {
         if (_sincronizando.value) return
         viewModelScope.launch {
             _sincronizando.value = true
-            _mensajeSync.value = "Sincronizando con InsForge y consultando HAPI FHIR..."
+            _mensajeSync.value = "Sincronizando (POST/GET) con InsForge y HAPI FHIR..."
 
             val resultadoSync = repository.sincronizarPendientesConInsForge()
             val estadoFhir = repository.consultarEjemploFhir()
 
-            resultadoSync.onSuccess { cantidad ->
-                _mensajeSync.value = "☁️ InsForge: $cantidad examen(es) subido(s).\n🏥 $estadoFhir"
+            resultadoSync.onSuccess { subidos ->
+                _mensajeSync.value = "☁️ InsForge sincronizado ($subidos nuevo(s) enviado(s) + historial actualizado).\n🏥 $estadoFhir"
             }.onFailure { error ->
                 _mensajeSync.value = "⚠️ Modo Offline: No se pudo conectar con InsForge (${error.localizedMessage ?: "sin red"})."
             }

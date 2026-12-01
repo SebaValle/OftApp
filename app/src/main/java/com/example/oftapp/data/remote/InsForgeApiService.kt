@@ -26,6 +26,16 @@ interface InsForgeApiService {
         @Header("Authorization") bearerToken: String
     ): Response<List<InsForgeExamenDto>>
 
+    @Headers("Prefer: return=representation")
+    @PATCH("api/database/records/examenes")
+    suspend fun actualizarExamenRemoto(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") bearerToken: String,
+        @Query("rut") filtroRut: String,
+        @Query("fecha") filtroFecha: String,
+        @Body campos: Map<String, String>
+    ): Response<List<InsForgeExamenDto>>
+
     // --- USUARIOS (InsForge REST API) ---
     @GET("api/database/records/usuarios?select=*")
     suspend fun validarUsuarioRemoto(

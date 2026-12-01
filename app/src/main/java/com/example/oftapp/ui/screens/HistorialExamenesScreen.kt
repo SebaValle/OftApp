@@ -1,14 +1,14 @@
 package com.example.oftapp.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +39,9 @@ fun HistorialExamenesScreen(
     val azulHeader = if (esAltoContraste) Color(0xFFFFD600) else Color(0xFF0066B2)
     val rol = uiState.rolSeleccionado
 
+    var categoriaSeleccionada by remember { mutableStateOf("Todos") }
+    val categoriasFiltro = listOf("Todos", "Agudeza Visual", "Campimetría", "Tonometría", "Fondo de Ojo", "OCT")
+
     val examenesPorRol = if (rol == RolUsuario.PACIENTE) {
         uiState.listaExamenes.filter {
             it.rut.equals(uiState.usuarioRut, ignoreCase = true)
@@ -47,13 +50,16 @@ fun HistorialExamenesScreen(
         uiState.listaExamenes
     }
 
-    val examenesFiltrados = examenesPorRol.filter {
+    val examenesFiltrados = examenesPorRol.filter { examen ->
+        val cumpleCategoria = categoriaSeleccionada == "Todos" ||
+                examen.tipoExamen.contains(categoriaSeleccionada, ignoreCase = true)
         val q = uiState.filtroTexto.trim()
-        q.isBlank() ||
-                it.pacienteNombre.contains(q, ignoreCase = true) ||
-                it.rut.contains(q, ignoreCase = true) ||
-                it.fecha.contains(q, ignoreCase = true) ||
-                it.tipoExamen.contains(q, ignoreCase = true)
+        val cumpleBusqueda = q.isBlank() ||
+                examen.pacienteNombre.contains(q, ignoreCase = true) ||
+                examen.rut.contains(q, ignoreCase = true) ||
+                examen.fecha.contains(q, ignoreCase = true) ||
+                examen.tipoExamen.contains(q, ignoreCase = true)
+        cumpleCategoria && cumpleBusqueda
     }
 
     val pendientesSyncCount = uiState.listaExamenes.count { !it.sincronizado }
@@ -99,6 +105,9 @@ fun HistorialExamenesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
+                    .semantics {
+                        contentDescription = "Sincronizar exámenes con servidor en la nube InsForge y HAPI FHIR"
+                    }
             ) {
                 if (sincronizando) {
                     CircularProgressIndicator(
@@ -113,7 +122,7 @@ fun HistorialExamenesScreen(
                         text = if (pendientesSyncCount > 0)
                             "☁️ Sincronizar con InsForge ($pendientesSyncCount pendiente/s)"
                         else
-                            "☁️ Todo Sincronizado • Verificar HAPI FHIR",
+                            "☁️ Todo Sincronizado • Actualizar Nube",
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -143,20 +152,24 @@ fun HistorialExamenesScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            if (rol == RolUsuario.MEDICO) {
-                Surface(
-                    color = if (esAltoContraste) Color(0xFF1E1E1E) else Color(0xFFF3E5F5),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-                ) {
-                    Text(
-                        text = "Pendientes por validar: ${uiState.totalPendientes} | Validados: ${uiState.totalValidados}",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (esAltoContraste) Color(0xFFFFD600) else Color(0xFF6A1B9A),
-                        modifier = Modifier.padding(10.dp)
+            // Filtro rápido por tipo de examen oftalmológico
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                categoriasFiltro.forEach { categoria ->
+                    FilterChip(
+                        selected = categoriaSeleccionada == categoria,
+                        onClick = { categoriaSeleccionada = categoria },
+                        label = { Text(categoria, fontSize = 12.sp) },
+                        modifier = Modifier.semantics {
+                            contentDescription = "Filtrar historial por tipo de examen: $categoria"
+                        }
                     )
                 }
             }
@@ -182,23 +195,11 @@ fun HistorialExamenesScreen(
                 ) else OutlinedTextFieldDefaults.colors(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp)
+                    .padding(bottom = 10.dp)
                     .semantics {
                         contentDescription = "Campo de búsqueda por nombre, RUT, fecha o tipo de examen"
                     }
             )
-
-            if (rol == RolUsuario.PACIENTE) {
-                Text(
-                    text = if (examenesFiltrados.isEmpty())
-                        "No se encontraron exámenes para el RUT ${uiState.usuarioRut}."
-                    else
-                        "Toca cualquier examen para ver el detalle, documento adjunto o escucharlo por voz:",
-                    fontSize = 13.sp,
-                    color = if (esAltoContraste) Color.White else Color.Gray,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
-            }
 
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -211,8 +212,8 @@ fun HistorialExamenesScreen(
                         border = if (esAltoContraste) BorderStroke(2.dp, Color(0xFFFFD600)) else null,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .semantics {
-                                contentDescription = "Examen ${examen.tipoExamen} de ${examen.pacienteNombre}, fecha ${examen.fecha}, estado ${examen.observaciones}."
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "Examen ${examen.tipoExamen}, paciente ${examen.pacienteNombre}, fecha ${examen.fecha}, estado ${examen.observaciones}. Toca para abrir detalle y lectura en voz alta."
                             },
                         colors = CardDefaults.cardColors(
                             containerColor = if (esAltoContraste) Color(0xFF121212)
@@ -225,20 +226,27 @@ fun HistorialExamenesScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = examen.pacienteNombre,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
-                                    color = if (esAltoContraste) Color.White else Color.Black,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Surface(
+                                    color = if (esAltoContraste) Color.Black else Color(0xFFE3F2FD),
+                                    shape = RoundedCornerShape(6.dp),
+                                    modifier = Modifier.weight(1f, fill = false)
+                                ) {
+                                    Text(
+                                        text = "👁️ ${examen.tipoExamen}",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = azulHeader,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Surface(
                                     color = if (esAltoContraste) Color.Black
                                     else if (examen.sincronizado) Color(0xFFE3F2FD) else Color(0xFFFFEBEE),
                                     shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
-                                        text = if (examen.sincronizado) "☁️ Sincronizado" else "⏳ Pendiente Sync",
+                                        text = if (examen.sincronizado) "☁️ Nube OK" else "⏳ Local",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (esAltoContraste) Color(0xFFFFD600)
@@ -248,19 +256,20 @@ fun HistorialExamenesScreen(
                                 }
                             }
 
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = examen.pacienteNombre,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                color = if (esAltoContraste) Color.White else Color.Black
+                            )
                             Text(
                                 text = "RUT: ${examen.rut} • Fecha: ${examen.fecha}",
                                 fontSize = 12.sp,
                                 color = if (esAltoContraste) Color(0xFFFFF59D) else Color.Gray
                             )
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Examen: ${examen.tipoExamen}",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (esAltoContraste) Color.White else Color.Black
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
 
                             Text(
                                 text = "Estado: ${examen.observaciones}",
@@ -273,9 +282,9 @@ fun HistorialExamenesScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = if (examen.documentoUri != null)
-                                    "📎 Tiene documento adjunto • Toca para visualizar y escuchar ›"
+                                    "📎 Con documento clínico • Toca para ver y escuchar ›"
                                 else
-                                    "🔊 Toca para ver ficha clínica y lectura en voz alta ›",
+                                    "🔊 Toca para ver ficha y escuchar en voz alta ›",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = azulHeader
@@ -289,7 +298,12 @@ fun HistorialExamenesScreen(
                                         containerColor = if (esAltoContraste) Color(0xFFFFD600) else Color(0xFF2E7D32),
                                         contentColor = if (esAltoContraste) Color.Black else Color.White
                                     ),
-                                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .semantics {
+                                            contentDescription = "Validar y firmar examen ${examen.tipoExamen} de ${examen.pacienteNombre}"
+                                        }
                                 ) {
                                     Text("✔ Validar y Firmar Examen", fontWeight = FontWeight.Bold)
                                 }
