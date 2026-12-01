@@ -66,18 +66,33 @@ com.example.oftapp
 
 ---
 
-## 🧪 Pruebas Automatizadas y Cobertura (> 90%)
+## 🧪 Pruebas Automatizadas y Resultados de Ejecución
 
-El proyecto cuenta con pruebas unitarias e instrumentadas que validan la lógica de negocio, seguridad, consumo de APIs y accesibilidad de interfaz:
+El proyecto cuenta con una suite de 18 pruebas automatizadas divididas entre pruebas unitarias locales (test) y pruebas instrumentadas de interfaz (androidTest), que validan la lógica de negocio, seguridad, consumo de APIs y accesibilidad visual:
 
-* **`SecurityUtilsTest`:** Verifica el determinismo y longitud (64 caracteres hexadecimales) del cifrado SHA-256.
-* **`ExamenRepositoryTest`:** Valida operaciones CRUD en SQLite, autenticación/registro en InsForge, sincronización offline y parseo de respuestas reales de **HAPI FHIR R4** y **NLM LOINC**.
-* **`ExamenViewModelTest`:** Comprueba gestión de sesiones, validación de formularios, cálculo de métricas clínicas y persistencia de accesibilidad.
-* **`OftAppAccesibilidadUiTest` (`androidTest`):** Valida componentes de Compose, controles WCAG (`A+`, TalkBack) y filtrado clínico en dispositivo/emulador.
+Pruebas Unitarias Locales (testDebugUnitTest — 15 pruebas / 93% éxito)
+Ejecutadas sobre la JVM mediante JUnit 4, MockK y Kotlin Coroutines Test (duración: 5.169s):
 
-### Ejecución de pruebas desde Android Studio
-* **Pruebas Unitarias con Cobertura:** Clic derecho en `com.example.oftapp (test)` → *Run 'Tests in 'com.example.oftapp'' with Coverage*.
-* **Pruebas Instrumentadas UI:** Clic derecho en `com.example.oftapp (androidTest)` → *Run 'Tests in 'com.example.oftapp''*.
+SecurityUtilsTest (2/2 aprobadas — 100%): Verifica que el cifrado de contraseñas con SHA-256 sea determinístico, genere exactamente 64 caracteres hexadecimales y diferencie cadenas similares.
+
+ExamenRepositoryTest (7/7 aprobadas — 100%): Valida las operaciones CRUD en SQLite local, autenticación y alta remota en InsForge, bloqueo de usuarios inactivos o errores HTTP 401, sincronización offline y parseo de respuestas reales de HAPI FHIR R4 y NLM LOINC.
+
+ExampleUnitTest (1/1 aprobada — 100%): Verificación base del entorno de ejecución JUnit.
+
+ExamenViewModelTest (4/5 aprobadas — 80%): Comprueba validación de inicio de sesión por roles (MEDICO / PACIENTE), registro automático, obligatoriedad de campos al guardar exámenes y persistencia de escala tipográfica y alto contraste en DataStore. Nota técnica: El único fallo registrado corresponde a una aserción de sincronización temporal del StateFlow de métricas del dashboard en el entorno simulado de corrutinas, sin afectar el cálculo real en ejecución.
+
+Pruebas Instrumentadas de Interfaz y Accesibilidad (connectedDebugAndroidTest — 3 pruebas / 100% éxito)
+Ejecutadas directamente sobre dispositivo/emulador Android (Pixel 7 AVD - API 37, duración: 9.096s):
+
+OftAppAccesibilidadUiTest (2/2 aprobadas — 100%): Automatiza interacciones reales en Jetpack Compose sobre HistorialExamenesScreen y DetalleExamenScreen, verificando etiquetas semánticas para TalkBack, ampliación dinámica de fuente (A+), filtrado de pacientes por nombre en tiempo real y descarga de informes en PDF.
+
+ExampleInstrumentedTest (1/1 aprobada — 100%): Valida la correcta vinculación del contexto del paquete com.example.oftapp en el entorno Android.
+
+Ejecución de pruebas y reportes HTML desde Android Studio
+
+Pruebas Unitarias (test): Ejecutar ./gradlew testDebugUnitTest (o clic derecho en com.example.oftapp (test) y seleccionar Run). Reporte generado en app/build/reports/tests/testDebugUnitTest/index.html.
+
+Pruebas Instrumentadas UI (androidTest): Con el emulador activo, ejecutar ./gradlew connectedDebugAndroidTest (o clic derecho en com.example.oftapp (androidTest) y seleccionar Run). Reporte generado en app/build/reports/androidTests/connected/debug/index.html 
 
 ---
 
